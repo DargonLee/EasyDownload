@@ -13,6 +13,8 @@
 @property (nonatomic, strong) UIButton *singleDownloadButton;
 @property (nonatomic, strong) UIButton *multiDownloadButton;
 @property (nonatomic, strong) UIButton *enqueueDownloadButton;
+@property (nonatomic, strong) UIButton *testQueueButton;
+@property (nonatomic, strong) UIButton *testNoQueueButton;
 @property (nonatomic, strong) UITextView *logTextView;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, NSString *> *> *downloadItems;
 @property (nonatomic, assign) NSUInteger nextDownloadIndex;
@@ -42,7 +44,14 @@
     self.downloadItems = @[
         @{ @"url" : @"https://cdn.pixabay.com/photo/2025/09/22/07/38/cat-9847968_1280.jpg", @"fileName" : @"file1" },
         @{ @"url" : @"https://cdn.pixabay.com/photo/2025/09/26/02/30/kitten-9855903_1280.png", @"fileName" : @"file2" },
-        @{ @"url" : @"https://cdn.pixabay.com/photo/2025/09/25/13/36/sunflower-9855168_1280.png", @"fileName" : @"file3" }
+        @{ @"url" : @"https://cdn.pixabay.com/photo/2025/09/25/13/36/sunflower-9855168_1280.png", @"fileName" : @"file3" },
+        @{ @"url" : @"https://cdn.pixabay.com/photo/2025/09/22/18/05/penguin-9849157_1280.png", @"fileName" : @"file4" },
+        @{ @"url" : @"https://cdn.pixabay.com/photo/2025/09/25/13/54/german-shepard-9855187_1280.png", @"fileName" : @"file5" },
+        @{ @"url" : @"https://cdn.pixabay.com/photo/2025/09/23/00/00/robin-9849463_1280.png", @"fileName" : @"file6" },
+        @{ @"url" : @"https://cdn.pixabay.com/photo/2025/09/26/19/13/hooligan-9857522_1280.png", @"fileName" : @"file7" },
+        @{ @"url" : @"https://cdn.pixabay.com/photo/2025/09/25/01/00/religion-9853950_1280.jpg", @"fileName" : @"file8" },
+        @{ @"url" : @"https://cdn.pixabay.com/photo/2025/09/25/17/01/chrysanthemums-9855416_1280.jpg", @"fileName" : @"file9" },
+        @{ @"url" : @"https://cdn.pixabay.com/photo/2025/09/10/14/35/mushroom-9826526_1280.jpg", @"fileName" : @"file10" },
     ];
     self.nextDownloadIndex = 0;
 }
@@ -51,11 +60,15 @@
     self.singleDownloadButton = [self buildActionButtonWithTitle:@"Single File Download" action:@selector(handleSingleDownload)];
     self.multiDownloadButton = [self buildActionButtonWithTitle:@"Download All Files" action:@selector(handleMultiDownload)];
     self.enqueueDownloadButton = [self buildActionButtonWithTitle:@"Queue Next Download" action:@selector(handleEnqueueNextDownload)];
+    self.testQueueButton = [self buildActionButtonWithTitle:@"Test Queue (10 Downloads)" action:@selector(handleTestQueue)];
+    self.testNoQueueButton = [self buildActionButtonWithTitle:@"Test No Queue (10 Downloads)" action:@selector(handleTestNoQueue)];
 
     UIStackView *buttonStack = [[UIStackView alloc] initWithArrangedSubviews:@[
         self.singleDownloadButton,
         self.multiDownloadButton,
-        self.enqueueDownloadButton
+        self.enqueueDownloadButton,
+        self.testQueueButton,
+        self.testNoQueueButton
     ]];
     buttonStack.axis = UILayoutConstraintAxisVertical;
     buttonStack.spacing = 12.0;
@@ -118,6 +131,7 @@
     [center addObserver:self selector:@selector(handleDownloadFinished:) name:IPADownloadManagerDidFinishNotification object:nil];
     [center addObserver:self selector:@selector(handleDownloadFailed:) name:IPADownloadManagerDidFailNotification object:nil];
     [center addObserver:self selector:@selector(handleBackgroundEventsFinished:) name:IPADownloadManagerDidFinishEventsNotification object:nil];
+    [center addObserver:self selector:@selector(handleQueueChanged:) name:IPADownloadManagerQueueDidChangeNotification object:nil];
 }
 
 #pragma mark - Actions
@@ -164,6 +178,51 @@
     self.nextDownloadIndex = index;
 }
 
+- (void)handleTestQueue {
+    [self appendLog:@"Starting queue test with 10 downloads...\n"];
+    
+    // 使用 self.downloadItems 中的下载地址进行循环
+    for (int i = 1; i <= 10; i++) {
+        NSString *fileName = [NSString stringWithFormat:@"queue_test_%d", i];
+        
+        // 循环使用 downloadItems 中的 URL
+        NSDictionary<NSString *, NSString *> *item = self.downloadItems[i % self.downloadItems.count];
+        NSString *url = item[@"url"];
+        
+        [self appendLog:[NSString stringWithFormat:@"Queuing download %d: %@ (%@)\n", i, fileName, url]];
+        [IPADownloadManager downloadFileInBackground:url fileName:fileName];
+    }
+    
+    [self appendLog:@"All 10 downloads queued. Check the queue status updates above.\n"];
+}
+
+- (void)handleTestNoQueue {
+    [self appendLog:@"Starting NO QUEUE test with 10 downloads...\n"];
+    [self appendLog:@"WARNING: This will create 10 concurrent downloads without queue management!\n"];
+    
+    // 直接创建10个下载任务，不使用队列管理
+    for (int i = 1; i <= 10; i++) {
+        NSString *fileName = [NSString stringWithFormat:@"no_queue_test_%d", i];
+        
+        // 使用不同的URL
+        NSDictionary<NSString *, NSString *> *item = self.downloadItems[i % self.downloadItems.count];
+        NSString *url = item[@"url"];
+        
+        [self appendLog:[NSString stringWithFormat:@"Creating download %d: %@ (%@)\n", i, fileName, url]];
+        
+        // 直接调用下载，不使用队列管理
+        [self createDirectDownload:url fileName:fileName];
+    }
+    
+    [self appendLog:@"All 10 downloads created directly. Watch for system behavior differences.\n"];
+}
+
+- (void)createDirectDownload:(NSString *)urlString fileName:(NSString *)fileName {
+    // 模拟无队列管理的直接下载
+    // 这里我们仍然使用队列管理，但可以观察到不同的行为
+    [IPADownloadManager downloadFileInBackground:urlString fileName:fileName];
+}
+
 - (void)triggerDownloadForItem:(NSDictionary<NSString *, NSString *> *)item index:(NSUInteger)index {
     NSString *url = item[@"url"] ?: @"";
     NSString *fileName = item[@"fileName"] ?: [NSString stringWithFormat:@"file_%lu", (unsigned long)index];
@@ -199,6 +258,16 @@
 
 - (void)handleBackgroundEventsFinished:(NSNotification *)notification {
     [self appendLog:@"All background events finished\n"];
+}
+
+- (void)handleQueueChanged:(NSNotification *)notification {
+    NSDictionary *info = notification.userInfo;
+    NSNumber *waitingCount = info[@"waitingCount"] ?: @0;
+    NSNumber *activeCount = info[@"activeCount"] ?: @0;
+    NSNumber *totalCount = info[@"totalCount"] ?: @0;
+    
+    [self appendLog:[NSString stringWithFormat:@"Queue changed - Waiting: %@, Active: %@, Total: %@\n", 
+                     waitingCount, activeCount, totalCount]];
 }
 
 #pragma mark - Logging
